@@ -1,4 +1,7 @@
-"""Visão 4 (frente B): heatmap carreira × ano da razão de representação (Q4).
+"""Visão 4 (frente B): heatmaps da razão de representação (Q4).
+
+4a. indicador × ano, USP ou área, 2013–2026 (criar_heatmap_indicadores, no fim do arquivo).
+4b. carreira × ano, 2013–2022 (criar_heatmap).
 
 razão = % do grupo entre os matriculados ÷ % entre os inscritos (data/processed/representacao.csv).
 1 = proporcional; abaixo de 1 o grupo encolheu do inscrito ao matriculado. O limiar 0,8 (regra dos 4/5
@@ -10,7 +13,7 @@ Escreve no estado: clicar numa célula põe a carreira em foco e na seleção (I
 import numpy as np
 import plotly.graph_objects as go
 
-from dados import AREA_CARREIRA, AREAS, INDICADORES, anos_carreira, br, figura_vazia, nome_curto
+from dados import AREA_CARREIRA, AREAS, CURTOS, INDICADORES, anos_carreira, br, figura_vazia, nome_curto
 
 # escala divergente laranja–branco–azul (segura para daltonismo), centrada em razão 1.
 # A cor usa log2(razão): 0,5 e 2 ficam à mesma distância do 1, o que não acontece na razão crua.
@@ -97,4 +100,65 @@ def criar_heatmap(rep, estado):
                                                  "Escolha uma área para ver os valores.")),
                        x=0, y=0, yref="paper", xref="paper", yshift=-48, showarrow=False, xanchor="left",
                        font=dict(size=11, color="#444"))
+    return fig
+
+
+# ---------------------------------------------------------------------------------------------
+# Visão 4a: indicador × ano, no nível da USP ou da área (período completo, 2013–2026)
+# ---------------------------------------------------------------------------------------------
+def criar_heatmap_indicadores(rep, estado):
+    """Razão de representação de cada indicador, ano a ano, de 2013 a 2026, para a USP ou a área escolhida (I2).
+
+    Até 2022 a fonte é o QASE e de 2022 em diante o Anuário. 2022 aparece duas vezes (uma coluna por fonte),
+    como na visão 1, porque as fontes não coincidem nos matriculados. Clicar numa linha troca o indicador
+    de todas as visões; a linha do indicador escolhido ganha moldura.
+    """
+    ini, fim = estado["periodo"]
+    d = rep[(rep["ingresso"] == estado["ingresso"]) & (rep["modalidade"] == estado["modalidade"])
+            & rep["ano"].between(ini, fim)]
+    d = d[(d["nivel"] == "area") & (d["area"] == estado["area"])] if estado["area"] else d[d["nivel"] == "usp"]
+    if d.empty:
+        return figura_vazia("Sem razão de representação para este filtro<br>"
+                            "(AC, EP e PPI só existem de 2019 a 2022; ENEM-USP e Provão só em 2025–2026)")
+    d = d.assign(coluna=[f"{a}" if not (a == 2022) else f"2022<br>{'QASE' if f == 'qase' else 'Anuário'}"
+                         for a, f in zip(d["ano"], d["fonte"])])
+    # todas as colunas do período, mesmo sem dado (ex.: as áreas em 2023), para o buraco aparecer em cinza
+    ordem_col = [c for a in range(ini, fim + 1)
+                 for c in (["2022<br>QASE", "2022<br>Anuário"] if a == 2022 else [str(a)])]
+    z = d.pivot_table(index="indicador", columns="coluna", values="razao").reindex(columns=ordem_col)
+    clara = d.pivot_table(index="indicador", columns="coluna", values="diferenca_clara", aggfunc="max")
+    linhas = [c for c in INDICADORES if c in z.index]
+    z, clara = z.loc[linhas], clara.reindex(index=linhas, columns=ordem_col)
+    valores = z.to_numpy()
+    rotulos = [CURTOS[c] for c in linhas]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cor = np.clip(np.log2(valores), -1, 1)
+    texto = [["" if np.isnan(v) else br(v, 2) for v in linha] for linha in valores]
+    fig = go.Figure(go.Heatmap(
+        z=cor, x=ordem_col, y=rotulos, zmin=-1, zmax=1, colorscale=ESCALA, text=texto, texttemplate="%{text}",
+        textfont=dict(size=11), customdata=[[c] * len(ordem_col) for c in linhas], xgap=1, ygap=1,
+        hovertemplate="%{y}, %{x}: razão %{text}<extra>clique para usar este indicador</extra>",
+        colorbar=dict(title=dict(text="razão", side="top"), tickvals=list(np.log2(MARCAS)),
+                      ticktext=["0,5", "0,8 (4/5)", "1 = proporcional", "1,25", "2"], len=0.9)))
+    veu = np.where(clara.to_numpy() == False, 1.0, np.nan)  # noqa: E712
+    fig.add_trace(go.Heatmap(z=veu, x=ordem_col, y=rotulos, zmin=0, zmax=1, showscale=False, hoverinfo="skip",
+                             colorscale=[[0, "rgba(255,255,255,0)"], [1, "rgba(255,255,255,0.6)"]], xgap=1, ygap=1))
+    if estado["indicador"] in linhas:
+        i = linhas.index(estado["indicador"])
+        fig.add_shape(type="rect", xref="paper", x0=0, x1=1, y0=i - 0.5, y1=i + 0.5, line=dict(color="black", width=3))
+    # troca de fonte (entre as duas colunas de 2022) e início das cotas
+    for marca, texto_marca, traco in (("2022<br>Anuário", "troca de fonte →", "solid"), ("2018", "cotas →", "dash")):
+        if marca in ordem_col:
+            x = ordem_col.index(marca) - 0.5
+            fig.add_shape(type="line", x0=x, x1=x, yref="paper", y0=0, y1=1, line=dict(color="black", width=2, dash=traco))
+            fig.add_annotation(x=x, y=0, yref="paper", yanchor="top", xanchor="left", yshift=-4, text=texto_marca,
+                               showarrow=False, font=dict(size=11))
+    nivel = estado["area"] or "USP inteira"
+    via = {"fuvest": "Fuvest", "enem-usp": "ENEM-USP", "provao-paulista": "Provão Paulista"}[estado["ingresso"]]
+    fig.update_layout(
+        title=f"Razão de representação de cada grupo, ano a ano · {nivel} · {via} · modalidade {estado['modalidade']}"
+              "<br><sup>Clique numa linha para usar o indicador em todas as visões. Cinza: o grupo não existe na "
+              "fonte daquele ano.</sup>",
+        plot_bgcolor="#DDDDDD", separators=",.", height=440, margin=dict(l=120, r=40, t=120, b=50),
+        yaxis=dict(autorange="reversed"), xaxis=dict(side="top", type="category", tickangle=0))
     return fig

@@ -3,12 +3,16 @@
 Visões, uma por arquivo em app/visoes/:
   1. serie.py              Série temporal 2013–2026 da USP e das 3 áreas (Q1).
   2. funil.py              Funil inscritos -> convocados -> matriculados, comparando dois anos (Q2).
+  4a. heatmap.py           Razão de representação por indicador e ano, USP ou área, 2013–2026 (Q4). [2ª entrega]
   3. paralelas.py          Coordenadas paralelas com todas as carreiras de um ano (Q3).
-  4. heatmap.py            Razão de representação por carreira e ano (Q4).          [2ª entrega]
+  4b. heatmap.py           Razão de representação por carreira e ano, até 2022 (Q4). [2ª entrega]
   5. barras_modalidade.py  EP e PPI em relação à ampla concorrência (Q5).           [2ª entrega]
   6. vias.py               Fuvest × ENEM-USP × Provão Paulista (Q6).                [2ª entrega]
   7. dispersao.py          Carreiras: inscrito × matriculado; origem do brushing (Q4). [2ª entrega]
   painel_carreira.py       Detalhes sob demanda da carreira em foco (I5).          [2ª entrega]
+
+O app tem dois blocos: o panorama (1, 2, 4a, 6), que cobre 2013–2026, e o detalhe por carreira e modalidade
+(3, 4b, 5, 7), que só existe até 2022 porque o QASE deixou de ser publicado.
 
 Visões coordenadas (2ª entrega): um único estado, num dcc.Store (ver app/estado.py).
   - Uma função só, `atualizar_estado`, recebe todas as interações e escreve no estado.
@@ -24,7 +28,7 @@ from estado import ESTADO_INICIAL, aplicar, resumo
 from visoes.barras_modalidade import criar_barras_modalidade
 from visoes.dispersao import criar_dispersao
 from visoes.funil import criar_grafico_funil
-from visoes.heatmap import criar_heatmap
+from visoes.heatmap import criar_heatmap, criar_heatmap_indicadores
 from visoes.painel_carreira import criar_painel
 from visoes.paralelas import criar_grafico_paralelas
 from visoes.serie import criar_grafico_serie
@@ -95,6 +99,9 @@ app.layout = html.Div(style={"fontFamily": "sans-serif", "maxWidth": "1200px", "
         html.Div(id="resumo", style={"fontSize": "13px", "color": "#333", "marginTop": "4px"}),
     ]),
 
+    html.H2("Panorama da USP, 2013–2026", style={"marginTop": "24px", "borderBottom": "2px solid #333"}),
+    html.P("USP inteira e as três áreas, do QASE (até 2022) e do Anuário (2022–2026). Estas visões cobrem o "
+           "período todo, antes e depois das cotas."),
     secao("1. Evolução ao longo dos anos (Q1)",
           "Linha cheia: QASE. Linha pontilhada e marcador vazado: Anuário. Em 2022 aparecem as duas fontes.",
           "serie", "arrastar sobre os anos define o período de todas as visões (I4); clicar numa linha de área "
@@ -102,24 +109,31 @@ app.layout = html.Div(style={"fontFamily": "sans-serif", "maxWidth": "1200px", "
     secao("2. Funil do vestibular (Q2)",
           "Quanto mais a linha desce do inscrito ao matriculado, mais o vestibular filtrou aquele grupo.",
           "funil", "os dois anos são o início e o fim do período; clicar numa área detalha a área (I2)."),
+    secao("4a. Quais grupos encolhem do inscrito ao matriculado, ano a ano? (Q4)",
+          "Cada célula é a razão de representação de um grupo: % entre os matriculados ÷ % entre os inscritos. "
+          "Laranja (abaixo de 1): o grupo perdeu espaço; azul (acima de 1): ganhou. A medida mostra a "
+          "disparidade no resultado, não a causa.",
+          "heatmap_ind", "clicar numa linha troca o indicador de todas as visões; segue o período (I3, I4), a área "
+                         "(I2) e a via de ingresso."),
+    secao("6. As vias novas trazem outro perfil? Fuvest × ENEM-USP × Provão Paulista (Q6)",
+          "Barra: matriculados. Traço preto: inscritos da mesma via. Cada via publica um conjunto diferente de "
+          "perguntas, então só entram os indicadores de pelo menos duas vias.",
+          "vias", "clicar numa barra escolhe a via, que passa a valer nas visões 1, 2 e 4a; com uma área "
+                  "escolhida, os painéis mostram a área (I2)."),
+
+    html.H2("Detalhe por carreira e modalidade, 2013–2022", style={"marginTop": "32px", "borderBottom": "2px solid #333"}),
+    html.P(id="aviso_detalhe", style={"background": "#F0F0F0", "padding": "8px"}),
     secao("3. Comparação entre carreiras (Q3)",
           "Cada linha é uma carreira. Arraste sobre um eixo para filtrar as carreiras por faixa de valor.",
           "paralelas", "as carreiras selecionadas ficam em vermelho (I1); com uma área escolhida, só as dela (I2)."),
-    secao("4. Em quais carreiras o grupo encolheu do inscrito ao matriculado? (Q4)",
-          "Cada célula é a razão de representação: % do grupo entre os matriculados ÷ % entre os inscritos. "
-          "Laranja (abaixo de 1): o grupo perdeu espaço; azul (acima de 1): ganhou. A medida mostra a "
-          "disparidade no resultado, não a causa.",
+    secao("4b. Em quais carreiras o grupo encolheu do inscrito ao matriculado? (Q4)",
+          "A mesma razão da visão 4a, agora por carreira, para o indicador escolhido.",
           "heatmap", "clicar numa célula seleciona a carreira e abre a ficha dela (I1, I5); as colunas seguem o "
                      "período e as linhas, a área."),
     secao("5. Quanto o perfil de EP e PPI difere da ampla concorrência? (Q5)",
           "Diferença em pontos percentuais em relação aos alunos de AC (2019–2022). A barra é o fim do período; o "
           "losango vazado, o início.",
           "barras_modalidade", "mostra a USP, a área escolhida (I2) ou a carreira em foco (I5)."),
-    secao("6. As vias novas trazem outro perfil? Fuvest × ENEM-USP × Provão Paulista (Q6)",
-          "Barra: matriculados. Traço preto: inscritos da mesma via. Cada via publica um conjunto diferente de "
-          "perguntas, então só entram os indicadores de pelo menos duas vias.",
-          "vias", "clicar numa barra escolhe a via, que passa a valer nas visões 1 e 2; com uma área escolhida, "
-                  "os painéis mostram a área (I2)."),
     secao("7. Carreiras: inscritos × matriculados (Q4)",
           "Cada ponto é uma carreira; o tamanho é o número de matriculados. Abaixo da diagonal o grupo encolheu.",
           "dispersao", "laço ou caixa selecionam carreiras em todas as visões (I1); clicar num ponto abre a ficha (I5)."),
@@ -146,6 +160,7 @@ GATILHOS = {
     "fechar_painel": ("fechar_painel", "n_clicks"),
     "brush_serie": ("serie", "selectedData"), "clique_serie": ("serie", "clickData"),
     "clique_funil": ("funil", "clickData"), "clique_heatmap": ("heatmap", "clickData"),
+    "clique_heatmap_ind": ("heatmap_ind", "clickData"),
     "clique_vias": ("vias", "clickData"), "laco_dispersao": ("dispersao", "selectedData"),
     "clique_dispersao": ("dispersao", "clickData"),
 }
@@ -202,6 +217,21 @@ def desenhar_paralelas(estado):
 @app.callback(Output("heatmap", "figure"), Input("estado", "data"))
 def desenhar_heatmap(estado):
     return criar_heatmap(rep, estado)
+
+
+@app.callback(Output("heatmap_ind", "figure"), Input("estado", "data"))
+def desenhar_heatmap_ind(estado):
+    return criar_heatmap_indicadores(rep, estado)
+
+
+@app.callback(Output("aviso_detalhe", "children"), Input("estado", "data"))
+def desenhar_aviso(estado):
+    ini, fim = anos_carreira(estado["periodo"])
+    texto = (f"Os dados por carreira e por modalidade (QASE da Fuvest) só existem até 2022; de 2023 em diante o "
+             f"Anuário traz só a USP e as áreas. Aqui o período usado é {ini}–{fim}.")
+    if estado["ingresso"] != "fuvest":
+        texto += " Estas visões mostram sempre a Fuvest, a única via com dado por carreira."
+    return texto
 
 
 @app.callback(Output("barras_modalidade", "figure"), Input("estado", "data"))

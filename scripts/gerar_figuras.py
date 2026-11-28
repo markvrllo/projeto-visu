@@ -19,7 +19,7 @@ from dados import df, rep  # noqa: E402
 from estado import ESTADO_INICIAL  # noqa: E402
 from visoes.barras_modalidade import criar_barras_modalidade  # noqa: E402
 from visoes.dispersao import criar_dispersao  # noqa: E402
-from visoes.heatmap import criar_heatmap  # noqa: E402
+from visoes.heatmap import criar_heatmap, criar_heatmap_indicadores  # noqa: E402
 from visoes.vias import criar_vias  # noqa: E402
 
 SAIDA = RAIZ / "docs" / "figuras"
@@ -49,6 +49,8 @@ def estado(**mudanca):
 
 
 FIGURAS = {
+    # Q4: todos os grupos, ano a ano, 2013–2026 (USP inteira)
+    "visao4a_heatmap_indicadores": (criar_heatmap_indicadores, rep, estado(), 1100),
     # Q4: todas as carreiras (com ▼ abaixo de 0,8) e o detalhe de uma área, com os valores escritos
     "visao4_heatmap": (criar_heatmap, rep, estado(periodo=[2013, 2022]), 1000),
     "visao4_heatmap_exatas": (criar_heatmap, rep, estado(periodo=[2013, 2022], area="Exatas"), 1000),

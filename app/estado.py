@@ -16,7 +16,7 @@ Campos do estado:
 """
 import math
 
-from dados import ANO_MAX, ANO_MIN, AREAS, CARREIRAS_ICMC, NOMES_CARREIRA, VIAS
+from dados import ANO_MAX, ANO_MIN, AREAS, CARREIRAS_ICMC, INDICADORES, NOMES_CARREIRA, VIAS
 
 ESTADO_INICIAL = {
     "periodo": [ANO_MIN, ANO_MAX],
@@ -100,6 +100,10 @@ def aplicar(estado, gatilho, valor):
             cod = cd[0] if isinstance(cd, list) else cd
             if cod is not None and not (isinstance(cod, float) and math.isnan(cod)):
                 estado = _focar(estado, cod)
+    elif gatilho == "clique_heatmap_ind":           # clique numa linha da visão 4a troca o indicador
+        pontos = _pontos(valor)
+        if pontos and pontos[0].get("customdata") in INDICADORES:
+            estado["indicador"] = pontos[0]["customdata"]
     elif gatilho == "clique_vias":                  # clique numa barra da visão 6 escolhe a via
         pontos = _pontos(valor)
         if pontos and pontos[0].get("customdata") in VIAS:

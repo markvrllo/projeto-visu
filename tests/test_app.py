@@ -41,6 +41,11 @@ def test_clique_no_heatmap_foca_e_desfoca():
     assert e["foco"] is None and e["carreiras"] == []
 
 
+def test_clique_no_heatmap_de_indicadores_troca_o_indicador():
+    assert aplicar(ESTADO_INICIAL, "clique_heatmap_ind", clique("pct_PPI"))["indicador"] == "pct_PPI"
+    assert aplicar(ESTADO_INICIAL, "clique_heatmap_ind", clique("lixo"))["indicador"] == "pct_escola_publica"
+
+
 def test_clique_na_via():
     assert aplicar(ESTADO_INICIAL, "clique_vias", clique("enem-usp"))["ingresso"] == "enem-usp"
 
@@ -59,6 +64,6 @@ def test_todas_as_visoes_desenham(mudanca):
     pytest.importorskip("dash")
     import app as a
     e = {**ESTADO_INICIAL, **mudanca}
-    for f in (a.desenhar_serie, a.desenhar_funil, a.desenhar_paralelas, a.desenhar_heatmap, a.desenhar_barras,
+    for f in (a.desenhar_serie, a.desenhar_funil, a.desenhar_paralelas, a.desenhar_heatmap, a.desenhar_heatmap_ind, a.desenhar_aviso, a.desenhar_barras,
               a.desenhar_vias, a.desenhar_dispersao, a.desenhar_painel, a.desenhar_breadcrumb):
         f(e)
