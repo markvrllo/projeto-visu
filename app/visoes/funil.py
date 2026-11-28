@@ -20,8 +20,10 @@ def _dados_do_ano(df, ano, indicador, estado):
         blocos = blocos[blocos["grupo"].isin(["USP", area])]
     # I1: carreiras selecionadas (só há carreira no QASE, até 2022)
     cods = [c for c in estado["carreiras"] if not area or AREA_CARREIRA.get(c) == area]
-    car = d[(d["nivel"] == "carreira") & d["cod_carreira"].isin(cods)
-            & (d["respondentes"] >= estado["min_resp"])].copy()
+    car = d[(d["nivel"] == "carreira") & d["cod_carreira"].isin(cods)].copy()
+    # a carreira entra inteira (todas as etapas) só se tiver o mínimo de respondentes entre os matriculados
+    ok = car.loc[(car["etapa"] == "matriculados") & (car["respondentes"] >= estado["min_resp"]), "cod_carreira"]
+    car = car[car["cod_carreira"].isin(ok)]
     car["grupo"] = car["cod_carreira"].astype(int)
     return pd.concat([blocos, car]).dropna(subset=[indicador]), fonte
 
@@ -69,12 +71,14 @@ def criar_grafico_funil(df, estado, rotulo=None):
             # rótulo direto na ponta da linha: o nome do grupo e a variação do inscrito ao matriculado
             # (é a resposta da Q2); substitui a legenda
             ultimo = g[indicador].dropna()
-            if ultimo.empty:
+            # com mais de 3 carreiras, os nomes delas ficam só no hover (não cabem como rótulo)
+            if ultimo.empty or (carreira and d["grupo"].map(lambda x: not isinstance(x, str)).sum() > 3 * len(etapas)):
                 continue
             texto = f"<b>{nome}</b>"
             if {"inscritos", "matriculados"} <= set(etapas):
                 delta = g.loc["matriculados", indicador] - g.loc["inscritos", indicador]
-                texto += f" {delta:+.1f} pp".replace(".", ",").replace("-", "−")
+                if delta == delta:
+                    texto += f" {delta:+.1f} pp".replace(".", ",").replace("-", "−")
             rotulos.append((cor, ETAPAS[ultimo.index[-1]], ultimo.iloc[-1], texto))
         folga = 0.09 * (d[indicador].max() - d[indicador].min() or 1)
         for (cor, x, _, texto), y in zip(rotulos, espalhar([v for _, _, v, _ in rotulos], folga)):
