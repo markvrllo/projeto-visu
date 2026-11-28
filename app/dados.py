@@ -49,3 +49,54 @@ def espalhar(valores, folga):
     for anterior, atual in zip(ordem, ordem[1:]):
         pos[atual] = max(pos[atual], pos[anterior] + folga)
     return pos
+
+
+# ---------------------------------------------------------------------------------------------
+# 2ª entrega: o que as visões novas e o estado compartilhado usam
+# ---------------------------------------------------------------------------------------------
+REP_CSV = RAIZ / "data" / "processed" / "representacao.csv"
+rep = pd.read_csv(REP_CSV) if REP_CSV.exists() else pd.DataFrame(columns=["ano", "nivel", "indicador"])
+
+AREAS = ["Biológicas", "Exatas", "Humanas"]
+VIAS = {"fuvest": "Fuvest", "enem-usp": "ENEM-USP", "provao-paulista": "Provão Paulista"}
+MODALIDADES = {"Todas": "Todas", "AC": "Ampla concorrência (AC)", "EP": "Escola pública (EP)",
+               "PPI": "Escola pública + PPI"}
+# Okabe-Ito: o vermelhão marca o que o usuário selecionou, em todas as visões; o cinza é o "resto"
+COR_SELECAO, COR_FUNDO = "#D55E00", "#BBBBBB"
+CORES_VIA = {"fuvest": "#56B4E9", "enem-usp": "#CC79A7", "provao-paulista": "#555555"}
+
+_carreiras = df[df["nivel"] == "carreira"].sort_values("ano")
+# o nome de uma carreira muda um pouco entre os anos: fica o mais recente
+NOMES_CARREIRA = {int(c): n for c, n in zip(_carreiras["cod_carreira"], _carreiras["carreira"])}
+AREA_CARREIRA = {int(c): a for c, a in zip(_carreiras["cod_carreira"], _carreiras["area"])}
+ANO_MIN, ANO_MAX = int(min(ANOS)), int(max(ANOS))
+ANO_MIN_CARREIRA, ANO_MAX_CARREIRA = int(min(ANOS_CARREIRA)), int(max(ANOS_CARREIRA))
+
+
+def limitar(ano, minimo, maximo):
+    return max(minimo, min(int(ano), maximo))
+
+
+def anos_carreira(periodo):
+    """Início e fim do período, trazidos para os anos em que há dado por carreira (QASE, 2013–2022)."""
+    return (limitar(periodo[0], ANO_MIN_CARREIRA, ANO_MAX_CARREIRA),
+            limitar(periodo[1], ANO_MIN_CARREIRA, ANO_MAX_CARREIRA))
+
+
+def nome_curto(cod, tamanho=34):
+    nome = NOMES_CARREIRA.get(int(cod), str(cod))
+    return nome if len(nome) <= tamanho else nome[:tamanho - 1] + "…"
+
+
+def br(valor, casas=1):
+    """Número no formato brasileiro (vírgula decimal, sinal de menos tipográfico)."""
+    return f"{valor:.{casas}f}".replace(".", ",").replace("-", "−")
+
+
+def figura_vazia(texto, altura=300):
+    import plotly.graph_objects as go
+    fig = go.Figure()
+    fig.add_annotation(text=texto, showarrow=False, x=0.5, y=0.5, xref="paper", yref="paper",
+                       font=dict(color="gray", size=14))
+    fig.update_layout(height=altura, plot_bgcolor="white", xaxis_visible=False, yaxis_visible=False)
+    return fig
