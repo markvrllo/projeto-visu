@@ -72,7 +72,8 @@ def criar_grafico_serie(df, estado, rotulo=None):
                           if marcada else 1),
                 opacity=1 if marcada else 0.6, marker=dict(size=6),
                 customdata=[[r, cod] for r in g['respondentes']], hovertemplate=hover))
-            if marcada:
+            # rótulo direto só com poucas carreiras; com muitas, os nomes ficam no hover e na lista do topo
+            if marcada and len(selecionadas) <= 3:
                 rotulos.append((nome_curto(cod, 22), g['ano'].iloc[-1], g[indicador].iloc[-1], COR_SELECAO))
 
     for area in areas:
@@ -109,9 +110,10 @@ def criar_grafico_serie(df, estado, rotulo=None):
         rotulos.append((area, ultimo_ano, ultimo_valor, cor))
 
     # rótulo direto no fim de cada linha, afastando os que ficariam sobrepostos
-    todos = [r[2] for r in rotulos]
-    folga = 0.06 * (max(todos) - min(todos) or 1)
-    ys = espalhar(todos, folga)
+    # a folga mínima entre rótulos vem da escala de todo o gráfico (não só dos rótulos)
+    valores_y = [y for t in fig.data for y in t.y if y is not None and y == y]
+    folga = 0.06 * (max(valores_y) - min(valores_y) or 1)
+    ys = espalhar([r[2] for r in rotulos], folga)
     for (area, ultimo_ano, _, cor), y in zip(rotulos, ys):
         fig.add_annotation(
             x=ultimo_ano + 0.3, y=y,
