@@ -1,30 +1,47 @@
 """Visão 2: funil do vestibular (slope chart) inscritos -> convocados -> matriculados, comparando dois anos."""
+import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-from dados import CORES_AREA, ETAPAS, SIMBOLOS_AREA, espalhar, fuvest_total
+from dados import AREA_CARREIRA, COR_SELECAO, CORES_AREA, ETAPAS, SIMBOLOS_AREA, espalhar, nome_curto
 
 
-def _dados_do_ano(df, ano, indicador):
+def _dados_do_ano(df, ano, indicador, estado):
     # até 2022 usamos o QASE (mesma fonte da série de carreiras); de 2023 em diante só existe o Anuário,
     # que tem também a etapa de convocados
     fonte = "qase" if ano <= 2022 else "anuario"
-    d = fuvest_total(df)
-    d = d[(d["ano"] == ano) & (d["fonte"] == fonte) & d["nivel"].isin(["usp", "area"])].copy()
-    d["grupo"] = d["area"].where(d["nivel"] == "area", "USP")
-    return d.dropna(subset=[indicador]), fonte
+    d = df[(df["ingresso"] == estado["ingresso"]) & (df["modalidade"] == estado["modalidade"])]
+    d = d[(d["ano"] == ano) & (d["fonte"] == fonte)]
+    area = estado["area"]
+    # I2: no drill-down ficam a USP (referência) e a área escolhida
+    blocos = d[d["nivel"].isin(["usp", "area"])].copy()
+    blocos["grupo"] = blocos["area"].where(blocos["nivel"] == "area", "USP")
+    if area:
+        blocos = blocos[blocos["grupo"].isin(["USP", area])]
+    # I1: carreiras selecionadas (só há carreira no QASE, até 2022)
+    cods = [c for c in estado["carreiras"] if not area or AREA_CARREIRA.get(c) == area]
+    car = d[(d["nivel"] == "carreira") & d["cod_carreira"].isin(cods)].copy()
+    # a carreira entra inteira (todas as etapas) só se tiver o mínimo de respondentes entre os matriculados
+    ok = car.loc[(car["etapa"] == "matriculados") & (car["respondentes"] >= estado["min_resp"]), "cod_carreira"]
+    car = car[car["cod_carreira"].isin(ok)]
+    car["grupo"] = car["cod_carreira"].astype(int)
+    return pd.concat([blocos, car]).dropna(subset=[indicador]), fonte
 
 
-def criar_grafico_funil(df, indicador, anos, rotulo=None):
+def criar_grafico_funil(df, estado, rotulo=None):
     """Um painel por ano. Cada linha liga o valor do indicador nas etapas, para a USP e cada área.
 
     A inclinação mostra o filtro do vestibular: linha descendo = o grupo perde espaço até a matrícula.
+    2ª entrega: os dois anos comparados são o início e o fim do período (I3/I4); a área escolhida (I2)
+    e as carreiras selecionadas (I1, em vermelho) entram como linhas. Clicar numa linha de área detalha a área.
     """
+    indicador = estado["indicador"]
+    anos = sorted({estado["periodo"][0], estado["periodo"][1]})
     rotulo = rotulo or indicador
     fig = make_subplots(rows=1, cols=len(anos), shared_yaxes=True, horizontal_spacing=0.16,
                         subplot_titles=[str(a) for a in anos])
     for col, ano in enumerate(anos, start=1):
-        d, fonte = _dados_do_ano(df, ano, indicador)
+        d, fonte = _dados_do_ano(df, ano, indicador, estado)
         # os títulos dos painéis são as primeiras anotações da figura
         fig.layout.annotations[col - 1].text = f"{ano} ({'QASE' if fonte == 'qase' else 'Anuário'})"
         if d.empty:
@@ -34,34 +51,43 @@ def criar_grafico_funil(df, indicador, anos, rotulo=None):
             continue
         etapas = [e for e in ETAPAS if e in set(d["etapa"])]
         rotulos = []
-        for grupo, g in d.groupby("grupo"):
+        for grupo, g in d.groupby("grupo", sort=False):
             g = g.set_index("etapa").reindex(etapas)
-            # a USP fica por cima e mais grossa; as áreas, mais finas
-            largura = 4 if grupo == "USP" else 2.5
+            carreira = not isinstance(grupo, str)
+            nome = nome_curto(grupo, 22) if carreira else grupo
+            # a USP fica por cima e mais grossa; as áreas, mais finas; no drill-down a USP vira referência cinza
+            largura = 4 if grupo == "USP" and not estado["area"] else 2.5
+            cor = COR_SELECAO if carreira else ("#888888" if grupo == "USP" and estado["area"] else CORES_AREA[grupo])
+            if carreira and grupo == estado["foco"]:
+                largura = 4
             fig.add_trace(go.Scatter(
-                x=[ETAPAS[e] for e in etapas], y=g[indicador], name=grupo, legendgroup=grupo,
+                x=[ETAPAS[e] for e in etapas], y=g[indicador], name=nome, legendgroup=nome,
                 showlegend=False, mode="lines+markers",
-                line=dict(color=CORES_AREA[grupo], width=largura),
-                marker=dict(size=9, symbol=SIMBOLOS_AREA[grupo]),
-                customdata=g["respondentes"],
-                hovertemplate=f"{grupo}, %{{x}}: %{{y:.1f}}%<br>%{{customdata}} respondentes<extra></extra>",
+                line=dict(color=cor, width=largura, dash="solid" if not carreira else "dashdot"),
+                marker=dict(size=9, symbol="x" if carreira else SIMBOLOS_AREA[grupo]),
+                customdata=[[r, grupo] for r in g["respondentes"].fillna(0)],
+                hovertemplate=f"{nome}, %{{x}}: %{{y:.1f}}%<br>%{{customdata[0]}} respondentes<extra></extra>",
             ), row=1, col=col)
             # rótulo direto na ponta da linha: o nome do grupo e a variação do inscrito ao matriculado
             # (é a resposta da Q2); substitui a legenda
             ultimo = g[indicador].dropna()
-            if ultimo.empty:
+            # com mais de 3 carreiras, os nomes delas ficam só no hover (não cabem como rótulo)
+            if ultimo.empty or (carreira and d["grupo"].map(lambda x: not isinstance(x, str)).sum() > 3 * len(etapas)):
                 continue
-            texto = f"<b>{grupo}</b>"
+            texto = f"<b>{nome}</b>"
             if {"inscritos", "matriculados"} <= set(etapas):
                 delta = g.loc["matriculados", indicador] - g.loc["inscritos", indicador]
-                texto += f" {delta:+.1f} pp".replace(".", ",").replace("-", "−")
-            rotulos.append((grupo, ETAPAS[ultimo.index[-1]], ultimo.iloc[-1], texto))
+                if delta == delta:
+                    texto += f" {delta:+.1f} pp".replace(".", ",").replace("-", "−")
+            rotulos.append((cor, ETAPAS[ultimo.index[-1]], ultimo.iloc[-1], texto))
         folga = 0.09 * (d[indicador].max() - d[indicador].min() or 1)
-        for (grupo, x, _, texto), y in zip(rotulos, espalhar([v for _, _, v, _ in rotulos], folga)):
+        for (cor, x, _, texto), y in zip(rotulos, espalhar([v for _, _, v, _ in rotulos], folga)):
             fig.add_annotation(x=x, y=y, text=texto, showarrow=False, xanchor="left", xshift=12,
-                               font=dict(color=CORES_AREA[grupo], size=12), row=1, col=col)
-    fig.update_layout(title=f"Do inscrito ao matriculado: {rotulo}", plot_bgcolor="white", showlegend=False,
-                      margin=dict(l=70, r=150, t=90, b=50), height=470, separators=",.")
+                               font=dict(color=cor, size=12), row=1, col=col)
+    nivel = estado["area"] or "USP e áreas"
+    fig.update_layout(title=f"Do inscrito ao matriculado: {rotulo} · {nivel}"
+                            "<br><sup>Os dois anos são o início e o fim do período. Clique numa área para detalhá-la.</sup>", plot_bgcolor="white", showlegend=False,
+                      margin=dict(l=70, r=190, t=100, b=50), height=470, separators=",.")
     fig.update_yaxes(title_text=rotulo, row=1, col=1)
     fig.update_yaxes(showgrid=True, gridcolor="LightGray", ticksuffix="%")
     return fig

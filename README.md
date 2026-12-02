@@ -13,7 +13,7 @@ pip install -r requirements.txt
 python app/app.py          # abre em http://127.0.0.1:8050
 ```
 
-O app lê `data/processed/indicadores.csv` e mostra três visões: a série temporal (Q1), o funil do inscrito ao matriculado (Q2) e as coordenadas paralelas das carreiras (Q3). Os 22 recortes do Anuário usados estão em `data/raw/anuario/`. Os PDFs do QASE (3.875 arquivos, depois de separados por carreira) não foram incluídos por causa do tamanho; as URLs estão em `data/fontes_qase.csv`, e os passos abaixo refazem tudo a partir deles.
+O app lê `data/processed/indicadores.csv` e `data/processed/representacao.csv` e mostra as visões ligadas em dois blocos. O panorama de 2013 a 2026 tem a série temporal (Q1), o funil do inscrito ao matriculado (Q2), o heatmap da razão de representação por indicador (Q4) e as vias de ingresso (Q6). O detalhe por carreira e modalidade, que para em 2022, tem as coordenadas paralelas das carreiras (Q3), o heatmap da razão por carreira (Q4), as barras EP e PPI contra a ampla concorrência (Q5) e a dispersão de carreiras (Q4). As interações estão em [docs/interacoes.md](docs/interacoes.md). Os 22 recortes do Anuário usados estão em `data/raw/anuario/`. Os PDFs do QASE (3.875 arquivos, depois de separados por carreira) não foram incluídos por causa do tamanho; as URLs estão em `data/fontes_qase.csv`, e os passos abaixo refazem tudo a partir deles.
 
 ## Como refazer os dados a partir dos PDFs
 
@@ -98,8 +98,12 @@ python scripts/recortar_anuario.py AnuarioUSP_2026.pdf --com-candidato-vaga     
 | `src/representacao.py` | Diferença e razão de representação (inscritos → matriculados) e validação das modalidades AC/EP/PPI ([docs/representacao.md](docs/representacao.md)) |
 | `data/carreira_area.csv` | Área (Biológicas, Exatas, Humanas) de cada carreira em cada ano |
 | `data/processed/indicadores.csv` | Tabela final usada pelo app (4.870 linhas); descrita em `docs/panorama_indicadores.md` |
-| `app/app.py`, `app/dados.py` | App Dash: layout, filtros e leitura dos dados |
-| `app/visoes/serie.py`, `funil.py`, `paralelas.py` | As três visões (Q1, Q2 e Q3) |
+| `app/app.py`, `app/dados.py` | App Dash: layout, filtros, leitura dos dados e os callbacks que ligam as visões |
+| `app/estado.py` | Estado compartilhado (`dcc.Store`): toda interação passa por `aplicar` ([docs/interacoes.md](docs/interacoes.md)) |
+| `app/visoes/serie.py`, `funil.py`, `paralelas.py` | As três visões da 1ª entrega (Q1, Q2 e Q3), agora ligadas ao estado |
+| `app/visoes/heatmap.py`, `barras_modalidade.py`, `vias.py`, `dispersao.py` | As visões novas (Q4, Q5, Q6 e Q4) |
+| `app/visoes/painel_carreira.py` | Ficha da carreira em foco (detalhes sob demanda, I5) |
+| `scripts/gerar_figuras.py` | Prints das visões novas e simulações de daltonismo (`pip install kaleido`) |
 | `docs/figuras/` | Prints das visões e simulações de daltonismo usados no relatório |
 
 ## Calibração do parser

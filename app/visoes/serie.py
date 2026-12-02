@@ -1,24 +1,41 @@
 import plotly.graph_objects as go
 import pandas as pd
 
-from dados import espalhar
+from dados import AREA_CARREIRA, COR_FUNDO, COR_SELECAO, ANO_MAX, ANO_MIN, VIAS, espalhar, nome_curto
 
-def criar_grafico_serie(df, indicador, etapa, rotulo=None):
+
+def _linhas_carreiras(df, etapa, modalidade, cods):
+    d = df[(df['nivel'] == 'carreira') & (df['etapa'] == etapa) & (df['modalidade'] == modalidade)
+           & df['cod_carreira'].isin(cods)]
+    return d.sort_values('ano')
+
+
+def criar_grafico_serie(df, estado, rotulo=None):
     """
     Cria a Visão 1: Série temporal (2013-2026) para a USP e as 3 áreas.
+
+    2ª entrega: a visão lê o estado compartilhado.
+      - I2 (drill-down): com uma área escolhida, mostra a área, a USP como referência e as carreiras da área.
+      - I1: carreiras selecionadas aparecem como linhas vermelhas.
+      - I4 (brushing temporal): arrastar sobre os anos define o período de todas as visões; fora do
+        período o gráfico fica esmaecido.
+      - I3: via de ingresso e modalidade filtram as linhas.
     """
-    # só Fuvest e o total das modalidades: AC/EP/PPI (2019-2022) e ENEM-USP/Provão (2025-2026)
-    # são outros grupos de pessoas e não podem entrar na mesma linha
+    indicador, etapa = estado['indicador'], estado['etapa']
+    area_escolhida, periodo = estado['area'], estado['periodo']
+    # só um grupo de pessoas por linha: a via e a modalidade escolhidas
     df_q1 = df[(df['etapa'] == etapa) & (df['nivel'].isin(['usp', 'area']))
-               & (df['ingresso'] == 'fuvest') & (df['modalidade'] == 'Todas')].copy()
+               & (df['ingresso'] == estado['ingresso']) & (df['modalidade'] == estado['modalidade'])].copy()
     df_q1['area_plot'] = df_q1.apply(lambda x: 'USP' if x['nivel'] == 'usp' else x['area'], axis=1)
+    if area_escolhida:
+        df_q1 = df_q1[df_q1['area_plot'].isin(['USP', area_escolhida])]
     # já sobra uma linha por ano, fonte e área; as % vêm das contagens, então não se tira média
     df_agg = df_q1[['ano', 'fonte', 'area_plot', 'respondentes', indicador]].dropna(subset=[indicador])
     rotulo = rotulo or indicador
 
     fig = go.Figure()
     if df_agg.empty:
-        fig.add_annotation(text="Sem dados para este indicador nesta etapa", showarrow=False,
+        fig.add_annotation(text="Sem dados para este indicador nesta etapa, via e modalidade", showarrow=False,
                            x=0.5, y=0.5, xref="paper", yref="paper")
         return fig
 
@@ -28,24 +45,49 @@ def criar_grafico_serie(df, indicador, etapa, rotulo=None):
         'Exatas': '#0072B2',
         'Humanas': '#E69F00'
     }
+    # no drill-down a USP vira só referência, em cinza
+    if area_escolhida:
+        cores['USP'] = '#888888'
     # forma do marcador por área, para não depender só da cor
     simbolos = {'USP': 'circle', 'Biológicas': 'diamond', 'Exatas': 'triangle-up', 'Humanas': 'square'}
-    hover = '%{x}: %{y:.1f}%<br>%{customdata} respondentes<extra>%{fullData.name}</extra>'
+    hover = '%{x}: %{y:.1f}%<br>%{customdata[0]} respondentes<extra>%{fullData.name}</extra>'
 
     areas = df_agg['area_plot'].unique()
     rotulos = []
 
+    # carreiras: no drill-down, todas as da área em cinza (contexto); as selecionadas em vermelho, por cima
+    selecionadas = [c for c in estado['carreiras'] if not area_escolhida or AREA_CARREIRA.get(c) == area_escolhida]
+    if estado['ingresso'] == 'fuvest':
+        contexto = [c for c, a in AREA_CARREIRA.items() if a == area_escolhida] if area_escolhida else []
+        d_car = _linhas_carreiras(df, etapa, estado['modalidade'], set(contexto) | set(selecionadas))
+        d_car = d_car.dropna(subset=[indicador])
+        d_car = d_car[d_car['respondentes'] >= estado['min_resp']]
+        for cod, g in sorted(d_car.groupby('cod_carreira'), key=lambda x: int(x[0]) in selecionadas):
+            cod = int(cod)
+            marcada = cod in selecionadas
+            fig.add_trace(go.Scatter(
+                x=g['ano'], y=g[indicador], mode='lines+markers' if marcada else 'lines',
+                name=nome_curto(cod), showlegend=False,
+                line=dict(color=COR_SELECAO if marcada else COR_FUNDO, width=(4 if cod == estado['foco'] else 2.5)
+                          if marcada else 1),
+                opacity=1 if marcada else 0.6, marker=dict(size=6),
+                customdata=[[r, cod] for r in g['respondentes']], hovertemplate=hover))
+            # rótulo direto só com poucas carreiras; com muitas, os nomes ficam no hover e na lista do topo
+            if marcada and len(selecionadas) <= 3:
+                rotulos.append((nome_curto(cod, 22), g['ano'].iloc[-1], g[indicador].iloc[-1], COR_SELECAO))
+
     for area in areas:
         df_area = df_agg[df_agg['area_plot'] == area].sort_values('ano')
         cor = cores.get(area, '#333333')
-        
+        largura = 2 if (area_escolhida and area == 'USP') else 3
+
         df_qase = df_area[df_area['fonte'] == 'qase']
         if not df_qase.empty:
             fig.add_trace(go.Scatter(
                 x=df_qase['ano'], y=df_qase[indicador],
                 mode='lines+markers', name=f'{area} (QASE)',
-                line=dict(color=cor, width=3), marker=dict(size=8, symbol=simbolos.get(area)),
-                customdata=df_qase['respondentes'], hovertemplate=hover,
+                line=dict(color=cor, width=largura), marker=dict(size=8, symbol=simbolos.get(area)),
+                customdata=[[r, area] for r in df_qase['respondentes']], hovertemplate=hover,
                 showlegend=False
             ))
 
@@ -57,18 +99,20 @@ def criar_grafico_serie(df, indicador, etapa, rotulo=None):
             fig.add_trace(go.Scatter(
                 x=df_anuario['ano'], y=df_anuario[indicador],
                 mode='lines+markers', name=f'{area} (Anuário)',
-                line=dict(color=cor, width=3, dash='dot'),
+                line=dict(color=cor, width=largura, dash='dot'),
                 marker=dict(size=8, symbol=simbolos.get(area, 'circle') + '-open', line=dict(width=2)),
-                customdata=df_anuario['respondentes'], hovertemplate=hover,
+                customdata=[[r, area] for r in df_anuario['respondentes'].fillna(0)], hovertemplate=hover,
                 showlegend=False
             ))
-            
+
         ultimo_ano = df_area['ano'].max()
         ultimo_valor = df_area[df_area['ano'] == ultimo_ano][indicador].values[-1]
         rotulos.append((area, ultimo_ano, ultimo_valor, cor))
 
     # rótulo direto no fim de cada linha, afastando os que ficariam sobrepostos
-    folga = 0.06 * (df_agg[indicador].max() - df_agg[indicador].min() or 1)
+    # a folga mínima entre rótulos vem da escala de todo o gráfico (não só dos rótulos)
+    valores_y = [y for t in fig.data for y in t.y if y is not None and y == y]
+    folga = 0.06 * (max(valores_y) - min(valores_y) or 1)
     ys = espalhar([r[2] for r in rotulos], folga)
     for (area, ultimo_ano, _, cor), y in zip(rotulos, ys):
         fig.add_annotation(
@@ -76,7 +120,7 @@ def criar_grafico_serie(df, indicador, etapa, rotulo=None):
             text=f"<b>{area}</b>", showarrow=False,
             font=dict(color=cor, size=12), xanchor='left', yanchor='middle'
         )
-    
+
     # 2022 está nas duas fontes: os dois pontos aparecem, e a diferença entre eles é de método
     fig.add_vline(x=2022, line_width=1.5, line_dash="dash", line_color="gray")
     # os textos ficam acima da área do gráfico, para não cobrir as linhas
@@ -103,13 +147,27 @@ def criar_grafico_serie(df, indicador, etapa, rotulo=None):
                 font=dict(size=9, color="darkgray"), yanchor='top'
             )
 
+    # I4: o que fica fora do período escolhido é coberto por um véu branco
+    if periodo[0] > ANO_MIN:
+        fig.add_vrect(x0=ANO_MIN - 0.5, x1=periodo[0] - 0.5, fillcolor="white", opacity=0.7,
+                      layer="above", line_width=0)
+    if periodo[1] < ANO_MAX:
+        fig.add_vrect(x0=periodo[1] + 0.5, x1=ANO_MAX + 0.5, fillcolor="white", opacity=0.7,
+                      layer="above", line_width=0)
+
+    nivel = area_escolhida or "USP e áreas"
+    extra = "" if estado['ingresso'] == 'fuvest' else f" · via {VIAS[estado['ingresso']]}"
+    if estado['modalidade'] != 'Todas':
+        extra += f" · modalidade {estado['modalidade']}"
     fig.update_layout(
-        title=f"Evolução Temporal: {rotulo} ({etapa.title()})",
+        title=f"Evolução Temporal: {rotulo} ({etapa.title()}) · {nivel}{extra}"
+              "<br><sup>Arraste sobre os anos para escolher o período; clique numa área para detalhá-la.</sup>",
         xaxis_title="Ano", yaxis_title=rotulo if "%" in rotulo else f"{rotulo} (%)",
-        margin=dict(r=100), plot_bgcolor='white', hovermode="x unified", separators=",."
+        margin=dict(r=170, t=100), plot_bgcolor='white', separators=",.",
+        hovermode="closest", dragmode="select", selectdirection="h", height=480
     )
-    
-    fig.update_yaxes(showgrid=True, gridwidth=1, gridcolor='LightGray')
-    fig.update_xaxes(showgrid=False)
+
+    fig.update_yaxes(showgrid=True, gridwidth=1, gridcolor='LightGray', fixedrange=True)
+    fig.update_xaxes(showgrid=False, range=[ANO_MIN - 0.5, ANO_MAX + 1.5], dtick=1)
 
     return fig
