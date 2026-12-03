@@ -41,9 +41,14 @@ def criar_vias(df, estado):
             marker=dict(color=[CORES_VIA[v] for v in vias],
                         opacity=[1 if v == escolhida else 0.45 for v in vias],
                         line=dict(color=["black" if v == escolhida else "rgba(0,0,0,0)" for v in vias], width=2.5)),
-            text=[("sem dado" if x != x else f"{br(x)}%") for x in valores], textposition="inside",
+            text=[("" if x != x else f"{br(x)}%") for x in valores], textposition="inside",
             insidetextanchor="start", textfont=dict(color="black"), constraintext="none",
             hovertemplate="%{x}, matriculados: %{y:.1f}%<extra>" + CURTOS[c] + "</extra>"), row=lin, col=col)
+        # via sem o indicador: aviso escrito no lugar da barra, para a falta não ser lida como zero
+        for v, x in zip(vias, valores):
+            if x != x:
+                fig.add_annotation(x=VIAS[v], y=3, yanchor="bottom", text="sem dado", showarrow=False,
+                                   font=dict(size=12, color="#555555"), row=lin, col=col)
         fig.add_trace(go.Scatter(
             x=[VIAS[v] for v in vias], y=[ins.loc[v, c] if v in ins.index else None for v in vias],
             customdata=vias, mode="markers", showlegend=(i == 0), name="inscritos (traço)",
@@ -54,6 +59,8 @@ def criar_vias(df, estado):
     nivel = estado["area"] or "USP inteira"
     fig.update_layout(title=f"Perfil dos matriculados por via de ingresso · {nivel} · Anuário {ano}",
                       plot_bgcolor="white", separators=",.", height=260 * linhas + 120,
-                      margin=dict(l=60, r=30, t=100, b=50), legend=dict(orientation="h", y=1.08, x=1,
-                                                                         xanchor="right"))
+                      margin=dict(l=60, r=30, t=100, b=85),
+                      # legenda embaixo, longe dos títulos dos painéis
+                      legend=dict(orientation="h", y=0, yref="container", yanchor="bottom", x=0.5,
+                                  xanchor="center", font=dict(size=12)))
     return fig
