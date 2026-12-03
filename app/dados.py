@@ -43,9 +43,20 @@ def fuvest_total(d):
 
 
 def espalhar(valores, folga):
-    """Posições y para rótulos que ficariam um em cima do outro: afasta cada um do anterior em pelo menos `folga`."""
+    """Posições y para rótulos próximos: afasta cada um do anterior em pelo menos `folga`, mantendo o centro."""
+    if len(valores) <= 1:
+        return list(valores)
     ordem = sorted(range(len(valores)), key=lambda i: valores[i])
     pos = list(valores)
+    # relaxamento simétrico para não empurrar todo o bloco só para cima
+    for _ in range(len(ordem) * 2):
+        for anterior, atual in zip(ordem, ordem[1:]):
+            dif = pos[atual] - pos[anterior]
+            if dif < folga:
+                ajuste = (folga - dif) / 2
+                pos[anterior] -= ajuste
+                pos[atual] += ajuste
+    # garantia estrita de separação mínima
     for anterior, atual in zip(ordem, ordem[1:]):
         pos[atual] = max(pos[atual], pos[anterior] + folga)
     return pos
@@ -58,6 +69,10 @@ REP_CSV = RAIZ / "data" / "processed" / "representacao.csv"
 rep = pd.read_csv(REP_CSV) if REP_CSV.exists() else pd.DataFrame(columns=["ano", "nivel", "indicador"])
 
 AREAS = ["Biológicas", "Exatas", "Humanas"]
+# Dash serializa IDs de dict com json.dumps(ensure_ascii=True), enquanto o navegador envia UTF-8 literal;
+# usar chave ASCII no ID evita que "Biológicas" falhe no match de ctx.triggered_id.
+NIVEL_IDS = {"USP": "USP", "Biológicas": "Biologicas", "Exatas": "Exatas", "Humanas": "Humanas"}
+NIVEL_PARA_AREA = {v: k for k, v in NIVEL_IDS.items()}
 VIAS = {"fuvest": "Fuvest", "enem-usp": "ENEM-USP", "provao-paulista": "Provão Paulista"}
 MODALIDADES = {"Todas": "Todas", "AC": "Ampla concorrência (AC)", "EP": "Escola pública (EP)",
                "PPI": "Escola pública + PPI"}

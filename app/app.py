@@ -21,9 +21,10 @@ Visões coordenadas (2ª entrega): um único estado, num dcc.Store (ver app/esta
 Rodar:  python app/app.py   e abrir http://127.0.0.1:8050
 """
 from dash import ALL, Dash, Input, Output, State, ctx, dcc, html
+from dash.exceptions import PreventUpdate
 
-from dados import (ANO_MAX, ANO_MIN, AREAS, ETAPAS, INDICADORES, MODALIDADES, NOMES_CARREIRA, USANDO_DEMO, VIAS,
-                   anos_carreira, df, rep)
+from dados import (ANO_MAX, ANO_MIN, AREAS, ETAPAS, INDICADORES, MODALIDADES, NIVEL_IDS, NIVEL_PARA_AREA,
+                   NOMES_CARREIRA, USANDO_DEMO, VIAS, anos_carreira, df, rep)
 from estado import ESTADO_INICIAL, aplicar, resumo
 from visoes.barras_modalidade import criar_barras_modalidade
 from visoes.dispersao import criar_dispersao
@@ -40,19 +41,23 @@ OPCOES_CARREIRAS = [{"label": f"{n} ({c})", "value": c} for c, n in sorted(NOMES
 
 
 def controle(rotulo, componente, largura="1 1 260px"):
-    return html.Div([html.Label(rotulo, style={"fontWeight": "bold"}), componente], style={"flex": largura})
+    return html.Div([
+        html.Label(rotulo, style={"fontWeight": "bold", "display": "block", "marginBottom": "6px"}),
+        componente,
+    ], style={"flex": largura, "minWidth": "240px", "boxSizing": "border-box"})
 
 
 def secao(titulo, texto, grafico_id, interacoes):
-    return html.Div([
-        html.H3(titulo),
-        html.P(texto),
-        html.P("Interações: " + interacoes, style={"fontSize": "13px", "color": "#555", "marginTop": "-8px"}),
+    return html.Div(style={"marginBottom": "20px"}, children=[
+        html.H3(titulo, style={"marginBottom": "6px"}),
+        html.P(texto, style={"margin": "0 0 4px", "lineHeight": "1.45"}),
+        html.P("Interações: " + interacoes,
+               style={"fontSize": "13px", "color": "#555", "margin": "0 0 10px", "lineHeight": "1.4"}),
         dcc.Graph(id=grafico_id, config={"displaylogo": False}),
     ])
 
 
-BOTAO = {"marginRight": "6px", "padding": "4px 10px", "cursor": "pointer"}
+BOTAO = {"margin": "0", "padding": "5px 11px", "cursor": "pointer"}
 
 app.layout = html.Div(style={"fontFamily": "sans-serif", "maxWidth": "1200px", "margin": "auto", "padding": "0 16px"}, children=[
     dcc.Store(id="estado", data=ESTADO_INICIAL),
@@ -65,38 +70,45 @@ app.layout = html.Div(style={"fontFamily": "sans-serif", "maxWidth": "1200px", "
            "somadas. Todas as visões estão ligadas: o que você escolhe numa muda as outras."),
 
     # I3: filtros globais (dynamic query); todos escrevem no estado
-    html.Div(style={"display": "flex", "gap": "16px", "flexWrap": "wrap", "padding": "8px 0"}, children=[
+    html.Div(style={"display": "flex", "gap": "18px 20px", "flexWrap": "wrap", "padding": "8px 0 14px",
+                    "alignItems": "flex-start"}, children=[
         controle("Indicador", dcc.Dropdown(
             id="indicador", options=[{"label": v, "value": k} for k, v in INDICADORES.items()],
             value=ESTADO_INICIAL["indicador"], clearable=False), "2 1 300px"),
         controle("Etapa (visões 1, 3 e 5)", dcc.RadioItems(
             id="etapa", options=[{"label": v, "value": k} for k, v in ETAPAS.items()],
-            value=ESTADO_INICIAL["etapa"], inline=True), "1 1 300px"),
-        controle("Período (também dá para arrastar na visão 1)", dcc.RangeSlider(
+            value=ESTADO_INICIAL["etapa"], inline=True,
+            labelStyle={"marginRight": "12px", "display": "inline-block", "whiteSpace": "nowrap"}), "1 1 300px"),
+        controle("Período (também dá para arrastar na visão 1)", html.Div(dcc.RangeSlider(
             id="periodo", min=ANO_MIN, max=ANO_MAX, step=1, value=ESTADO_INICIAL["periodo"], allowCross=True,
-            marks={a: str(a) if a % 2 == 1 or a == ANO_MAX else "" for a in range(ANO_MIN, ANO_MAX + 1)}), "3 1 460px"),
+            marks={a: str(a) if a % 2 == 1 or a == ANO_MAX else "" for a in range(ANO_MIN, ANO_MAX + 1)}),
+            style={"paddingBottom": "16px"}), "3 1 460px"),
         controle("Modalidade (2019–2022)", dcc.RadioItems(
-            id="modalidade", options=[{"label": k, "value": k} for k in MODALIDADES], value="Todas", inline=True),
-            "1 1 240px"),
+            id="modalidade", options=[{"label": k, "value": k} for k in MODALIDADES], value="Todas", inline=True,
+            labelStyle={"marginRight": "12px", "display": "inline-block", "whiteSpace": "nowrap"}), "1 1 260px"),
         controle("Via de ingresso", dcc.RadioItems(
-            id="ingresso", options=[{"label": v, "value": k} for k, v in VIAS.items()], value="fuvest", inline=True),
-            "1 1 340px"),
-        controle("Mínimo de respondentes por carreira", dcc.Slider(
+            id="ingresso", options=[{"label": v, "value": k} for k, v in VIAS.items()], value="fuvest", inline=True,
+            labelStyle={"marginRight": "12px", "display": "inline-block", "whiteSpace": "nowrap"}), "1 1 340px"),
+        controle("Mínimo de respondentes por carreira", html.Div(dcc.Slider(
             id="min_resp", min=0, max=300, step=10, value=ESTADO_INICIAL["min_resp"],
-            marks={0: "0", 20: "20", 100: "100", 200: "200", 300: "300"}), "2 1 260px"),
+            marks={0: "0", 20: "20", 100: "100", 200: "200", 300: "300"}),
+            style={"paddingBottom": "16px"}), "2 1 260px"),
         controle("Carreiras selecionadas", dcc.Dropdown(id="lista_carreiras", options=OPCOES_CARREIRAS, multi=True,
                                                         placeholder="Escolha carreiras ou selecione na visão 7"),
                  "3 1 460px"),
     ]),
 
     # faixa fixa no topo: o estado atual e o breadcrumb do drill-down (I2)
-    html.Div(style={"position": "sticky", "top": 0, "background": "white", "zIndex": 10, "padding": "6px 0",
+    html.Div(style={"position": "sticky", "top": 0, "background": "white", "zIndex": 10, "padding": "8px 0",
                     "borderBottom": "1px solid #ddd", "borderTop": "1px solid #ddd"}, children=[
-        html.Div(id="breadcrumb", style={"display": "inline-block", "marginRight": "16px"}),
-        html.Button("Carreiras do ICMC", id="icmc", style=BOTAO),
-        html.Button("Limpar seleção", id="limpar", style=BOTAO),
-        html.Button("Recomeçar", id="reiniciar", style=BOTAO),
-        html.Div(id="resumo", style={"fontSize": "13px", "color": "#333", "marginTop": "4px"}),
+        html.Div(style={"display": "flex", "flexWrap": "wrap", "alignItems": "center", "gap": "8px"}, children=[
+            html.Div(id="breadcrumb", style={"display": "flex", "flexWrap": "wrap", "alignItems": "center", "gap": "6px",
+                                             "marginRight": "10px"}),
+            html.Button("Carreiras do ICMC", id="icmc", style=BOTAO),
+            html.Button("Limpar seleção", id="limpar", style=BOTAO),
+            html.Button("Recomeçar", id="reiniciar", style=BOTAO),
+        ]),
+        html.Div(id="resumo", style={"fontSize": "13px", "color": "#333", "marginTop": "6px", "lineHeight": "1.4"}),
     ]),
 
     html.H2("Panorama da USP, 2013–2026", style={"marginTop": "24px", "borderBottom": "2px solid #333"}),
@@ -124,12 +136,11 @@ app.layout = html.Div(style={"fontFamily": "sans-serif", "maxWidth": "1200px", "
     html.H2("Detalhe por carreira e modalidade, 2013–2022", style={"marginTop": "32px", "borderBottom": "2px solid #333"}),
     html.P(id="aviso_detalhe", style={"background": "#F0F0F0", "padding": "8px"}),
     secao("3. Comparação entre carreiras (Q3)",
-          "Cada linha é uma carreira. Arraste sobre um eixo para filtrar as carreiras por faixa de valor.",
-          "paralelas", "as carreiras selecionadas ficam em vermelho (I1); com uma área escolhida, só as dela (I2)."),
+          "Cada linha é uma carreira. Arraste sobre um ou mais eixos para filtrar e destacar carreiras.",
+          "paralelas", "arrastar sobre os eixos seleciona carreiras em todas as visões (I1); com uma área escolhida, só as dela (I2)."),
     secao("4b. Em quais carreiras o grupo encolheu do inscrito ao matriculado? (Q4)",
           "A mesma razão da visão 4a, agora por carreira, para o indicador escolhido.",
-          "heatmap", "clicar numa célula seleciona a carreira e abre a ficha dela (I1, I5); as colunas seguem o "
-                     "período e as linhas, a área."),
+          "heatmap", "clicar numa célula seleciona carreira + ano em todas as visões e abre a ficha (I1, I5); clique de novo na mesma célula para desfazer."),
     secao("5. Quanto o perfil de EP e PPI difere da ampla concorrência? (Q5)",
           "Diferença em pontos percentuais em relação aos alunos de AC (2019–2022). A barra é o fim do período; o "
           "losango vazado, o início.",
@@ -159,6 +170,7 @@ GATILHOS = {
     "limpar": ("limpar", "n_clicks"), "reiniciar": ("reiniciar", "n_clicks"),
     "fechar_painel": ("fechar_painel", "n_clicks"),
     "brush_serie": ("serie", "selectedData"), "clique_serie": ("serie", "clickData"),
+    "brush_paralelas": ("paralelas", "restyleData"),
     "clique_funil": ("funil", "clickData"), "clique_heatmap": ("heatmap", "clickData"),
     "clique_heatmap_ind": ("heatmap_ind", "clickData"),
     "clique_vias": ("vias", "clickData"), "laco_dispersao": ("dispersao", "selectedData"),
@@ -182,12 +194,19 @@ def atualizar_estado(*args):
     gatilho = ctx.triggered_id
     if isinstance(gatilho, dict):                 # botão do breadcrumb (I2)
         if ctx.triggered[0]["value"]:
-            estado = aplicar(estado, "nivel", gatilho["area"])
+            area = NIVEL_PARA_AREA.get(gatilho.get("area"), gatilho.get("area"))
+            estado = aplicar(estado, "nivel", area)
+        else:
+            raise PreventUpdate
     else:
         nome = next((n for n, (c, p) in GATILHOS.items() if c == gatilho
                      and ctx.triggered[0]["prop_id"].endswith(p)), None)
-        if nome:
-            estado = aplicar(estado, nome, ctx.triggered[0]["value"])
+        if not nome:
+            raise PreventUpdate
+        novo = aplicar(estado, nome, ctx.triggered[0]["value"])
+        if novo == estado:
+            raise PreventUpdate
+        estado = novo
     return (estado, estado["periodo"], estado["carreiras"], estado["ingresso"], estado["indicador"],
             estado["etapa"], estado["modalidade"], estado["min_resp"])
 
@@ -211,7 +230,8 @@ def desenhar_paralelas(estado):
     etapa = estado["etapa"] if estado["etapa"] in ("inscritos", "matriculados") else "matriculados"
     _, ano = anos_carreira(estado["periodo"])
     destaque = set(estado["carreiras"]) | ({estado["foco"]} if estado["foco"] is not None else set())
-    return criar_grafico_paralelas(df, ano, etapa, estado["min_resp"], destaque, estado["area"], estado["modalidade"])
+    return criar_grafico_paralelas(df, ano, etapa, estado["min_resp"], destaque, estado["area"], estado["modalidade"],
+                                   filtros=estado.get("paralelas_filtros"))
 
 
 @app.callback(Output("heatmap", "figure"), Input("estado", "data"))
@@ -262,11 +282,11 @@ def desenhar_breadcrumb(estado):
     itens = [html.B("Nível: ")]
     for i, nivel in enumerate(["USP"] + AREAS):
         atual = (estado["area"] or "USP") == nivel
-        itens.append(html.Button(nivel, id={"tipo": "nivel", "area": nivel}, style={
+        itens.append(html.Button(nivel, id={"tipo": "nivel", "area": NIVEL_IDS[nivel]}, style={
             **BOTAO, "fontWeight": "bold" if atual else "normal",
             "border": "2px solid black" if atual else "1px solid #999", "background": "#eee" if atual else "white"}))
         if i == 0:
-            itens.append(html.Span("› ", style={"marginRight": "6px"}))
+            itens.append(html.Span("› ", style={"margin": "0 4px"}))
     return itens, resumo(estado)
 
 
