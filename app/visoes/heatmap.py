@@ -23,7 +23,10 @@ MAX_LINHAS_COM_TEXTO = 45
 
 
 def _dados(rep, estado):
-    ini, fim = anos_carreira(estado["periodo"])
+    periodo = (estado.get("periodo_antes_heatmap")
+               if estado.get("ano_foco") is not None and estado.get("periodo_antes_heatmap")
+               else estado["periodo"])
+    ini, fim = anos_carreira(periodo)
     d = rep[(rep["nivel"] == "carreira") & (rep["fonte"] == "qase") & (rep["indicador"] == estado["indicador"])
             & (rep["modalidade"] == estado["modalidade"]) & rep["ano"].between(ini, fim)].copy()
     if estado["area"]:
@@ -57,7 +60,7 @@ def criar_heatmap(rep, estado):
     # com muitas linhas não cabe o número: a célula abaixo de 0,8 ganha um ▼, para o limiar não ficar só na cor
     texto = [[("" if np.isnan(v) else (br(v, 2) if com_texto else ("▼" if v < 0.8 else ""))) for v in linha]
              for linha in valores]
-    custom = np.array([[c] * len(anos) for c in cods])
+    custom = [[[int(c), int(a)] for a in z.columns] for c in cods]
 
     fig = go.Figure(go.Heatmap(
         z=cor, x=anos, y=rotulos, zmin=-1, zmax=1, colorscale=ESCALA, text=texto, texttemplate="%{text}",
@@ -71,11 +74,18 @@ def criar_heatmap(rep, estado):
     fig.add_trace(go.Heatmap(z=veu, x=anos, y=rotulos, zmin=0, zmax=1, showscale=False, hoverinfo="skip",
                              colorscale=[[0, "rgba(255,255,255,0)"], [1, "rgba(255,255,255,0.6)"]], xgap=1, ygap=1))
 
-    # I1: as carreiras selecionadas ganham uma moldura vermelha; a carreira em foco, uma moldura preta
+    # I1: as carreiras selecionadas ganham uma moldura vermelha; a carreira em foco, uma moldura preta;
+    # quando há ano em foco (clique na célula), destaca também a célula exata (carreira × ano)
+    ano_foco = str(estado.get("ano_foco")) if estado.get("ano_foco") is not None else None
     for i, c in enumerate(cods):
         if c == estado["foco"] or c in estado["carreiras"]:
+            cor_linha = "black" if (c == estado["foco"] and ano_foco not in anos) else "#D55E00"
             fig.add_shape(type="rect", xref="paper", x0=0, x1=1, y0=i - 0.5, y1=i + 0.5,
-                          line=dict(color="black" if c == estado["foco"] else "#D55E00", width=3))
+                          line=dict(color=cor_linha, width=3))
+            if c == estado["foco"] and ano_foco in anos:
+                j = anos.index(ano_foco)
+                fig.add_shape(type="rect", x0=j - 0.5, x1=j + 0.5, y0=i - 0.5, y1=i + 0.5,
+                              line=dict(color="black", width=3.5))
     # linha entre as áreas
     areas_linha = [AREA_CARREIRA.get(c) for c in cods]
     for i in range(1, len(cods)):
@@ -83,22 +93,28 @@ def criar_heatmap(rep, estado):
             fig.add_shape(type="line", xref="paper", x0=0, x1=1, y0=i - 0.5, y1=i - 0.5,
                           line=dict(color="black", width=1.5))
     if "2018" in anos:
-        fig.add_shape(type="line", x0=anos.index("2018") - 0.5, x1=anos.index("2018") - 0.5, yref="paper",
+        idx_2018 = anos.index("2018")
+        fig.add_shape(type="line", x0=idx_2018 - 0.5, x1=idx_2018 - 0.5, yref="paper",
                       y0=0, y1=1, line=dict(color="black", width=2, dash="dash"))
-        fig.add_annotation(x=anos.index("2018") - 0.5, y=0, yref="paper", yanchor="top", xanchor="left",
-                           text="← antes | cotas a partir de 2018 →", showarrow=False, font=dict(size=11),
-                           xshift=-118, yshift=-4)
+        if idx_2018 <= 1:
+            texto_cotas, xshift_cotas = "cotas a partir de 2018 →", 4
+        else:
+            texto_cotas, xshift_cotas = "← antes | cotas a partir de 2018 →", -118
+        fig.add_annotation(x=idx_2018 - 0.5, y=0, yref="paper", yanchor="top", xanchor="left",
+                           text=texto_cotas, showarrow=False, font=dict(size=11),
+                           xshift=xshift_cotas, yshift=-6)
 
     nivel = estado["area"] or "USP inteira (todas as áreas)"
     fig.update_layout(
         title=f"Razão de representação: {INDICADORES[estado['indicador']]} · {nivel} · modalidade "
               f"{estado['modalidade']}", plot_bgcolor="#DDDDDD", separators=",.",
-        height=max(380, 17 * len(cods) + 170), margin=dict(l=260, r=40, t=90, b=85),
-        yaxis=dict(autorange="reversed", tickfont=dict(size=10)), xaxis=dict(side="top"))
+        height=max(400, 17 * len(cods) + 205), margin=dict(l=260, r=40, t=105, b=105),
+        yaxis=dict(autorange="reversed", tickfont=dict(size=10), automargin=True),
+        xaxis=dict(side="top", automargin=True))
     fig.add_annotation(text=("Cinza: sem dado ou menos matriculados que o mínimo. Esmaecida: diferença dentro da "
                              "margem de 95%." + ("" if com_texto else "<br>▼ = razão abaixo de 0,8. "
                                                  "Escolha uma área para ver os valores.")),
-                       x=0, y=0, yref="paper", xref="paper", yshift=-48, showarrow=False, xanchor="left",
+                       x=0, y=0, yref="paper", xref="paper", yshift=-56, showarrow=False, xanchor="left",
                        font=dict(size=11, color="#444"))
     return fig
 
@@ -147,11 +163,14 @@ def criar_heatmap_indicadores(rep, estado):
         i = linhas.index(estado["indicador"])
         fig.add_shape(type="rect", xref="paper", x0=0, x1=1, y0=i - 0.5, y1=i + 0.5, line=dict(color="black", width=3))
     # troca de fonte (entre as duas colunas de 2022) e início das cotas
+    presentes_marcas = [m for m in ("2018", "2022<br>Anuário") if m in ordem_col]
     for marca, texto_marca, traco in (("2022<br>Anuário", "troca de fonte →", "solid"), ("2018", "cotas →", "dash")):
         if marca in ordem_col:
             x = ordem_col.index(marca) - 0.5
             fig.add_shape(type="line", x0=x, x1=x, yref="paper", y0=0, y1=1, line=dict(color="black", width=2, dash=traco))
-            fig.add_annotation(x=x, y=0, yref="paper", yanchor="top", xanchor="left", yshift=-4, text=texto_marca,
+            deslocamento = (-22 if marca == "2022<br>Anuário" and len(presentes_marcas) == 2
+                            and abs(ordem_col.index("2022<br>Anuário") - ordem_col.index("2018")) <= 2 else -6)
+            fig.add_annotation(x=x, y=0, yref="paper", yanchor="top", xanchor="left", yshift=deslocamento, text=texto_marca,
                                showarrow=False, font=dict(size=11))
     nivel = estado["area"] or "USP inteira"
     via = {"fuvest": "Fuvest", "enem-usp": "ENEM-USP", "provao-paulista": "Provão Paulista"}[estado["ingresso"]]
@@ -159,6 +178,7 @@ def criar_heatmap_indicadores(rep, estado):
         title=f"Razão de representação de cada grupo, ano a ano · {nivel} · {via} · modalidade {estado['modalidade']}"
               "<br><sup>Clique numa linha para usar o indicador em todas as visões. Cinza: o grupo não existe na "
               "fonte daquele ano.</sup>",
-        plot_bgcolor="#DDDDDD", separators=",.", height=440, margin=dict(l=120, r=40, t=120, b=50),
-        yaxis=dict(autorange="reversed"), xaxis=dict(side="top", type="category", tickangle=0))
+        plot_bgcolor="#DDDDDD", separators=",.", height=460, margin=dict(l=140, r=40, t=130, b=65),
+        yaxis=dict(autorange="reversed", automargin=True),
+        xaxis=dict(side="top", type="category", tickangle=0, automargin=True))
     return fig

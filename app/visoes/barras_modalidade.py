@@ -74,20 +74,20 @@ def criar_barras_modalidade(df, estado):
         t.y, t.x = [m[0] for m in manter], [m[1] for m in manter]
         if t.text is not None:
             t.text = [m[2] for m in manter]
-    folga = max(abs(v) for v in todos) * 1.25
-    fig.update_xaxes(range=[-folga, folga])
+    folga = max(max(abs(v) for v in todos) * 1.4, 5.0)
+    fig.update_xaxes(range=[-folga, folga], automargin=True)
     fig.add_vline(x=0, line_color="black", line_width=1.5)
-    fig.add_annotation(x=0, y=1.0, yref="paper", yanchor="bottom", text="0 = igual à AC", showarrow=False,
+    fig.add_annotation(x=0, y=1.01, yref="paper", yanchor="bottom", text="0 = igual à AC", showarrow=False,
                        font=dict(size=11))
     aviso = (f"<br><sup>Atenção: poucos respondentes ({', '.join(pequeno)}); a diferença oscila muito.</sup>"
              if pequeno else "")
     fig.update_layout(
         title=f"Quanto EP e PPI diferem da ampla concorrência · {nome} · {etapa}{aviso}", barmode="group",
-        plot_bgcolor="white", separators=",.", height=480, margin=dict(l=110, r=40, t=90, b=60),
-        legend=dict(orientation="h", y=-0.12), xaxis=dict(title="diferença em relação à AC (p.p.)",
-                                                          zeroline=False, gridcolor="LightGray"),
-        yaxis=dict(autorange="reversed"))
+        plot_bgcolor="white", separators=",.", height=520, margin=dict(l=135, r=50, t=115, b=115),
+        legend=dict(orientation="h", y=-0.22, x=0.5, xanchor="center"),
+        xaxis=dict(title="diferença em relação à AC (p.p.)", zeroline=False, gridcolor="LightGray"),
+        yaxis=dict(autorange="reversed", automargin=True))
     fig.add_annotation(text="Escola pública e PPI ficam de fora onde são o critério da própria cota.",
-                       x=0, y=0, xref="paper", yref="paper", yshift=-75, xanchor="left", showarrow=False,
+                       x=0, y=0, xref="paper", yref="paper", yshift=-95, xanchor="left", showarrow=False,
                        font=dict(size=11, color="#444"))
     return fig
