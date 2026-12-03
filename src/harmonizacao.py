@@ -227,8 +227,10 @@ def preparar_qase(qase: pd.DataFrame, carreira_area: pd.DataFrame) -> pd.DataFra
     q = qase.copy()
     q["cod_carreira"] = q["cod_carreira"].astype(int)
     q["fonte"], q["ingresso"], q["nivel"] = "qase", "fuvest", "carreira"
-    q["modalidade"] = q["modalidade"].map(modalidade_qase)
-    q["modalidade"] = q["arquivo"].map(modalidade_pelas_respostas(q)).fillna(q["modalidade"])
+    q["modalidade"] = q["modalidade"].map(modalidade_qase).astype(object)
+    pelas_respostas = modalidade_pelas_respostas(q)
+    trocar = q["arquivo"].isin(pelas_respostas)
+    q.loc[trocar, "modalidade"] = q.loc[trocar, "arquivo"].map(pelas_respostas)
     # treineiros (códigos 399, 699, 999) não entram em nenhum nível, como no Anuário
     if "treinamento" in carreira_area:
         treino = carreira_area.loc[carreira_area["treinamento"].astype(bool), ["ano", "cod_carreira"]]
@@ -348,7 +350,12 @@ def montar(qase, anuario, carreira_area, reprov_qase=None, reprov_anuario=None):
     for c in COLUNAS:
         if c not in ind:
             ind[c] = np.nan
-    ind = ind[COLUNAS].replace({"": np.nan})
+    ind = ind[COLUNAS].copy()
+    for c in ind.columns:
+        vazio = ind[c].eq("")
+        if vazio.any():
+            # atribuição direta: o vazio vira ausente sem o pandas reinterpretar o tipo da coluna
+            ind.loc[vazio, c] = np.nan
     ind["cod_carreira"] = ind["cod_carreira"].astype("Int64")
     for c in ["respondentes"] + list(DENOMINADORES.values()):
         ind[c] = ind[c].astype("Int64")

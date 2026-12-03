@@ -34,47 +34,62 @@ def criar_barras_modalidade(df, estado):
     d, nome, etapa = _recorte(df, estado)
     ini = limitar(estado["periodo"][0], ANO_INI, ANO_FIM)
     fim = limitar(estado["periodo"][1], ANO_INI, ANO_FIM)
-    indicadores = list(INDICADORES)
-    fig = go.Figure()
-    todos = []
-    algum = False
-    pequeno = []
+    difs, pequeno = {}, []
     for mod in ("EP", "PPI"):
-        linhas = {}
         for ano in sorted({ini, fim}):
             base = d[d["ano"] == ano].set_index("modalidade")
             if not {"AC", mod} <= set(base.index):
                 continue
             if base.loc[mod, "respondentes"] < estado["min_resp"]:
                 pequeno.append(f"{mod} {ano}")
-            linhas[ano] = {c: base.loc[mod, c] - base.loc["AC", c] for c in indicadores
-                           if c not in CRITERIO[mod]}
-        if fim not in linhas:
-            continue
-        todos += [v for ano in linhas for v in linhas[ano].values() if v == v and v is not None]
-        algum = True
-        ys = [CURTOS[c] for c in indicadores]
-        xs = [linhas[fim].get(c) for c in indicadores]
-        fig.add_trace(go.Bar(
-            y=ys, x=xs, orientation="h", name=f"{mod} − AC em {fim}", marker=ESTILO[mod],
-            text=[("" if v is None or v != v else f"{br(v)} pp") for v in xs], textposition="outside",
-            hovertemplate=f"{mod} − AC, %{{y}}: %{{x:.1f}} p.p. ({fim})<extra></extra>"))
-        if ini != fim and ini in linhas:
-            fig.add_trace(go.Scatter(
-                y=ys, x=[linhas[ini].get(c) for c in indicadores], mode="markers", name=f"{mod} − AC em {ini}",
-                marker=dict(symbol="diamond-open", size=11, color=ESTILO[mod]["color"], line=dict(width=2)),
-                hovertemplate=f"{mod} − AC, %{{y}}: %{{x:.1f}} p.p. ({ini})<extra></extra>"))
-    if not algum:
+            difs[(mod, ano)] = {c: base.loc[mod, c] - base.loc["AC", c] for c in INDICADORES
+                                if c not in CRITERIO[mod]}
+    mods = [m for m in ("EP", "PPI") if (m, fim) in difs]
+    if not mods:
         return figura_vazia(f"Sem as modalidades AC, EP e PPI para {nome} em {fim}")
-    # some com os indicadores que nenhuma modalidade tem (ex.: escola pública, que é critério das duas)
-    usados = {y for t in fig.data for y, x in zip(t.y, t.x) if x is not None and x == x}
-    for t in fig.data:
-        textos = t.text if t.text is not None else [None] * len(t.y)
-        manter = [(y, x, tx) for y, x, tx in zip(t.y, t.x, textos) if y in usados]
-        t.y, t.x = [m[0] for m in manter], [m[1] for m in manter]
-        if t.text is not None:
-            t.text = [m[2] for m in manter]
-    folga = max(abs(v) for v in todos) * 1.25
+
+    def valor(mod, ano, c):
+        v = difs.get((mod, ano), {}).get(c)
+        return None if v is None or v != v else float(v)
+
+    # só os indicadores com algum valor (escola pública, critério das duas cotas, some)
+    anos = sorted({ini, fim})
+    usados = [c for c in INDICADORES if any(valor(m, a, c) is not None for m in mods for a in anos)]
+    linha = {c: i for i, c in enumerate(usados)}
+    # cada modalidade na sua faixa da linha; o losango fica na mesma faixa da barra que ele compara
+    desloc = {"EP": -0.2, "PPI": 0.2} if len(mods) == 2 else {mods[0]: 0.0}
+    fig = go.Figure()
+    todos = []
+    for mod in mods:
+        cs = [c for c in usados if valor(mod, fim, c) is not None]
+        xs = [valor(mod, fim, c) for c in cs]
+        ys = [linha[c] + desloc[mod] for c in cs]
+        fig.add_trace(go.Bar(
+            y=ys, x=xs, orientation="h", width=0.38, name=f"{mod} − AC em {fim}", marker=ESTILO[mod],
+            customdata=[CURTOS[c] for c in cs],
+            hovertemplate=f"{mod} − AC, %{{customdata}}: %{{x:.1f}} p.p. ({fim})<extra></extra>"))
+        todos += xs
+        antes = {}
+        if ini != fim and (mod, ini) in difs:
+            antes = {c: valor(mod, ini, c) for c in usados if valor(mod, ini, c) is not None}
+            fig.add_trace(go.Scatter(
+                y=[linha[c] + desloc[mod] for c in antes], x=list(antes.values()), mode="markers",
+                name=f"{mod} − AC em {ini}", customdata=[CURTOS[c] for c in antes],
+                # losango de miolo branco: aparece tanto sobre a barra da mesma cor quanto sobre o fundo
+                marker=dict(symbol="diamond", size=12, color="white", line=dict(color=ESTILO[mod]["color"], width=2.5)),
+                hovertemplate=f"{mod} − AC, %{{customdata}}: %{{x:.1f}} p.p. ({ini})<extra></extra>"))
+            todos += list(antes.values())
+        # o valor vai depois da marca mais distante do zero (barra ou losango do mesmo lado), sem cobrir o losango
+        for c, x, y in zip(cs, xs, ys):
+            ponta = x
+            x0 = antes.get(c)
+            if x0 is not None and x0 * x > 0 and abs(x0) > abs(x):
+                ponta = x0
+            positivo = x >= 0
+            fig.add_annotation(x=ponta, y=y, text=f"{br(x)} pp", showarrow=False,
+                               xanchor="left" if positivo else "right", xshift=9 if positivo else -9,
+                               font=dict(size=12))
+    folga = max(abs(v) for v in todos) * 1.35
     fig.update_xaxes(range=[-folga, folga])
     fig.add_vline(x=0, line_color="black", line_width=1.5)
     fig.add_annotation(x=0, y=1.0, yref="paper", yanchor="bottom", text="0 = igual à AC", showarrow=False,
@@ -82,11 +97,12 @@ def criar_barras_modalidade(df, estado):
     aviso = (f"<br><sup>Atenção: poucos respondentes ({', '.join(pequeno)}); a diferença oscila muito.</sup>"
              if pequeno else "")
     fig.update_layout(
-        title=f"Quanto EP e PPI diferem da ampla concorrência · {nome} · {etapa}{aviso}", barmode="group",
+        title=f"Quanto EP e PPI diferem da ampla concorrência · {nome} · {etapa}{aviso}",
         plot_bgcolor="white", separators=",.", height=480, margin=dict(l=110, r=40, t=90, b=60),
         legend=dict(orientation="h", y=-0.12), xaxis=dict(title="diferença em relação à AC (p.p.)",
                                                           zeroline=False, gridcolor="LightGray"),
-        yaxis=dict(autorange="reversed"))
+        yaxis=dict(tickvals=list(range(len(usados))), ticktext=[CURTOS[c] for c in usados],
+                   range=[len(usados) - 0.5, -0.5], showgrid=False))
     fig.add_annotation(text="Escola pública e PPI ficam de fora onde são o critério da própria cota.",
                        x=0, y=0, xref="paper", yref="paper", yshift=-75, xanchor="left", showarrow=False,
                        font=dict(size=11, color="#444"))

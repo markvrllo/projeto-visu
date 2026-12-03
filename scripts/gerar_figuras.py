@@ -1,4 +1,4 @@
-"""Gera as figuras das visões da 2ª entrega para o relatório, com simulação de daltonismo.
+"""Gera as figuras de todas as visões para o relatório, com simulação de daltonismo.
 
     python scripts/gerar_figuras.py            (precisa de: pip install kaleido)
 
@@ -15,11 +15,14 @@ from PIL import Image
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "app"))
 
-from dados import df, rep  # noqa: E402
-from estado import ESTADO_INICIAL  # noqa: E402
+from dados import INDICADORES, df, rep  # noqa: E402
+from estado import ESTADO_INICIAL, aplicar  # noqa: E402
 from visoes.barras_modalidade import criar_barras_modalidade  # noqa: E402
 from visoes.dispersao import criar_dispersao  # noqa: E402
+from visoes.funil import criar_grafico_funil  # noqa: E402
 from visoes.heatmap import criar_heatmap, criar_heatmap_indicadores  # noqa: E402
+from visoes.paralelas import criar_grafico_paralelas  # noqa: E402
+from visoes.serie import criar_grafico_serie  # noqa: E402
 from visoes.vias import criar_vias  # noqa: E402
 
 SAIDA = RAIZ / "docs" / "figuras"
@@ -48,7 +51,29 @@ def estado(**mudanca):
     return {**ESTADO_INICIAL, "carreiras": [], **mudanca}
 
 
+def serie(dados, est):
+    return criar_grafico_serie(dados, est, INDICADORES[est["indicador"]])
+
+
+def funil(dados, est):
+    return criar_grafico_funil(dados, est, INDICADORES[est["indicador"]])
+
+
+def paralelas(dados, est):
+    """Visão 3 como o app a desenha: ano final do período, etapa, mínimo de respondentes e destaque."""
+    destaque = set(est["carreiras"]) | ({est["foco"]} if est["foco"] is not None else set())
+    return criar_grafico_paralelas(dados, min(est["periodo"][1], 2022), est["etapa"], est["min_resp"], destaque,
+                                   est["area"], est["modalidade"])
+
+
 FIGURAS = {
+    # Q1: escola pública dos matriculados, USP e áreas, 2013–2026
+    "visao1_serie": (serie, df, estado(), 920),
+    # Q2: funil antes das cotas (2017, QASE) e no último ano (2026, Anuário)
+    "visao2_funil": (funil, df, estado(periodo=[2017, 2026]), 920),
+    # Q3: carreiras em 2022, cor por área, e o mesmo gráfico com as carreiras do ICMC destacadas
+    "visao3_paralelas": (paralelas, df, estado(periodo=[2013, 2022]), 920),
+    "visao3_paralelas_icmc": (paralelas, df, aplicar(estado(periodo=[2013, 2022]), "icmc", None), 920),
     # Q4: todos os grupos, ano a ano, 2013–2026 (USP inteira)
     "visao4a_heatmap_indicadores": (criar_heatmap_indicadores, rep, estado(), 1100),
     # Q4: todas as carreiras (com ▼ abaixo de 0,8) e o detalhe de uma área, com os valores escritos

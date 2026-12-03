@@ -53,8 +53,14 @@ def _com_denominadores(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def _chave(df: pd.DataFrame) -> pd.DataFrame:
-    """Troca os vazios das colunas do recorte por marcadores, para o merge não perder linhas."""
-    return df.fillna({"area": "", "cod_carreira": -1})
+    """Troca os vazios das colunas do recorte por marcadores, para o merge não perder linhas.
+
+    Cada coluna é convertida para o tipo final antes de preencher, sem deixar o pandas inferir o tipo.
+    """
+    out = df.copy()
+    out["cod_carreira"] = pd.to_numeric(out["cod_carreira"], errors="coerce").fillna(-1).astype(int)
+    out["area"] = out["area"].astype(object).where(out["area"].notna(), "")
+    return out
 
 
 def intervalo_diferenca(rep: pd.DataFrame, z=1.96):
@@ -102,7 +108,7 @@ def representacao(ind: pd.DataFrame) -> pd.DataFrame:
     rep["criterio_da_modalidade"] = [(m, i) in CRITERIO_DA_MODALIDADE
                                      for m, i in zip(rep["modalidade"], rep["indicador"])]
 
-    rep["area"] = rep["area"].replace("", np.nan)
+    rep.loc[rep["area"].eq(""), "area"] = np.nan
     rep["cod_carreira"] = rep["cod_carreira"].astype(int).astype(object).where(rep["cod_carreira"] >= 0)
     ordem_ind = {c: i for i, c in enumerate(INDICADORES)}
     rep = rep.sort_values(["ano", "fonte", "ingresso", "nivel", "area", "cod_carreira", "modalidade", "indicador"],

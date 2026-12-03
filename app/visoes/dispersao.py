@@ -62,12 +62,15 @@ def criar_dispersao(rep, estado):
                                  showlegend=False), row=1, col=col)
         fig.add_annotation(x=maior * 0.97, y=maior * 0.97, text="proporcional", showarrow=False, xanchor="right",
                            yanchor="bottom", font=dict(size=10), row=1, col=col)
-        fig.add_annotation(x=maior * 0.97, y=0.8 * maior * 0.97, text="razão 0,8", showarrow=False,
-                           xanchor="right", yanchor="top", font=dict(size=10), row=1, col=col)
+        # abaixo e à direita de um ponto da linha: como a linha sobe para a direita, o texto não a cruza
+        fig.add_annotation(x=maior * 0.8, y=0.8 * maior * 0.8, text="razão 0,8", showarrow=False,
+                           xanchor="left", yanchor="top", xshift=4, yshift=-4, font=dict(size=10), row=1, col=col)
     rotulo = INDICADORES[estado["indicador"]]
-    fig.update_xaxes(range=[0, maior], title_text=f"{rotulo} entre os inscritos", ticksuffix="%",
-                     gridcolor="LightGray")
-    fig.update_yaxes(range=[0, maior], ticksuffix="%", gridcolor="LightGray")
+    # folga antes do zero, para os rótulos "0%" dos dois eixos não se encostarem na origem
+    faixa = [-0.04 * maior, maior]
+    fig.update_xaxes(range=faixa, title_text=f"{rotulo} entre os inscritos", ticksuffix="%",
+                     gridcolor="LightGray", zeroline=False)
+    fig.update_yaxes(range=faixa, ticksuffix="%", gridcolor="LightGray", zeroline=False)
     fig.update_yaxes(title_text="entre os matriculados", row=1, col=1)
     nivel = estado["area"] or "USP inteira"
     dica = "Arraste um laço ou uma caixa para selecionar carreiras; clique num ponto para ver a ficha."
