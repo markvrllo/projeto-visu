@@ -109,23 +109,27 @@ def criar_grafico_serie(df, estado, rotulo=None):
         ultimo_valor = df_area[df_area['ano'] == ultimo_ano][indicador].values[-1]
         rotulos.append((area, ultimo_ano, ultimo_valor, cor))
 
-    # rótulo direto no fim de cada linha, afastando os que ficariam sobrepostos
-    # a folga mínima entre rótulos vem da escala de todo o gráfico (não só dos rótulos)
+    # rótulo direto no fim de cada linha, agrupado por ano final para não sobrepor rótulos no mesmo x
     valores_y = [y for t in fig.data for y in t.y if y is not None and y == y]
-    folga = 0.06 * (max(valores_y) - min(valores_y) or 1)
-    ys = espalhar([r[2] for r in rotulos], folga)
-    for (area, ultimo_ano, _, cor), y in zip(rotulos, ys):
-        fig.add_annotation(
-            x=ultimo_ano + 0.3, y=y,
-            text=f"<b>{area}</b>", showarrow=False,
-            font=dict(color=cor, size=12), xanchor='left', yanchor='middle'
-        )
+    folga = 0.085 * (max(valores_y) - min(valores_y) or 1)
+    por_ano = {}
+    for item in rotulos:
+        por_ano.setdefault(item[1], []).append(item)
+    for ultimo_ano, grupo in por_ano.items():
+        ys = espalhar([r[2] for r in grupo], folga)
+        for (area, ano_lbl, _, cor), y in zip(grupo, ys):
+            fig.add_annotation(
+                x=ano_lbl + 0.25, y=y,
+                text=f"<b>{area}</b>", showarrow=False,
+                bgcolor="rgba(255,255,255,0.82)", borderpad=1,
+                font=dict(color=cor, size=12), xanchor='left', yanchor='middle'
+            )
 
     # 2022 está nas duas fontes: os dois pontos aparecem, e a diferença entre eles é de método
     fig.add_vline(x=2022, line_width=1.5, line_dash="dash", line_color="gray")
-    # os textos ficam acima da área do gráfico, para não cobrir as linhas
+    # os textos ficam em faixas verticais distintas acima da área de plotagem para nunca colidirem
     fig.add_annotation(
-        x=2022.1, y=1, yref="paper", text="Troca de fonte: QASE → Anuário",
+        x=2022.1, y=1, yref="paper", yshift=20, text="Troca de fonte: QASE → Anuário",
         showarrow=False, xanchor='left', yanchor='bottom',
         font=dict(size=11, color="gray")
     )
@@ -137,14 +141,15 @@ def criar_grafico_serie(df, estado, rotulo=None):
             fillcolor="#F0E442", opacity=0.15, layer="below", line_width=0
         )
         fig.add_annotation(
-            x=2019.5, y=1, yref="paper", text="Implantação das cotas (2018–2021)",
+            x=2019.5, y=1, yref="paper", yshift=2, text="Implantação das cotas (2018–2021)",
             showarrow=False, xanchor='center', yanchor='bottom', font=dict(size=11, color="#555555")
         )
         for ano, pct in cotas_info.items():
             fig.add_annotation(
-                x=ano, y=df_agg[indicador].min() * 0.9,
+                x=ano, y=0.02, yref="paper",
                 text=f"Meta:<br>{pct}", showarrow=False,
-                font=dict(size=9, color="darkgray"), yanchor='top'
+                bgcolor="rgba(255,255,255,0.78)", borderpad=1,
+                font=dict(size=9, color="#555555"), yanchor='bottom'
             )
 
     # I4: o que fica fora do período escolhido é coberto por um véu branco
@@ -163,11 +168,11 @@ def criar_grafico_serie(df, estado, rotulo=None):
         title=f"Evolução Temporal: {rotulo} ({etapa.title()}) · {nivel}{extra}"
               "<br><sup>Arraste sobre os anos para escolher o período; clique numa área para detalhá-la.</sup>",
         xaxis_title="Ano", yaxis_title=rotulo if "%" in rotulo else f"{rotulo} (%)",
-        margin=dict(r=170, t=100), plot_bgcolor='white', separators=",.",
-        hovermode="closest", dragmode="select", selectdirection="h", height=480
+        margin=dict(l=65, r=185, t=120, b=60), plot_bgcolor='white', separators=",.",
+        hovermode="closest", dragmode="select", selectdirection="h", height=500
     )
 
-    fig.update_yaxes(showgrid=True, gridwidth=1, gridcolor='LightGray', fixedrange=True)
-    fig.update_xaxes(showgrid=False, range=[ANO_MIN - 0.5, ANO_MAX + 1.5], dtick=1)
+    fig.update_yaxes(showgrid=True, gridwidth=1, gridcolor='LightGray', fixedrange=True, automargin=True)
+    fig.update_xaxes(showgrid=False, range=[ANO_MIN - 0.5, ANO_MAX + 1.8], dtick=1, automargin=True)
 
     return fig
